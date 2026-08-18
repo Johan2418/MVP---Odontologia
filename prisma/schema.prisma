@@ -1,0 +1,1522 @@
+// ============================================================================
+// Dental Clinic Management System — Esquema de base de datos (PostgreSQL)
+// Modelo normalizado, multi-clínica (clinicId en las entidades de negocio),
+// historial preservado (soft delete / estados), auditoría.
+// Documentación completa: docs/DATABASE.md
+// ============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// CLÍNICA Y CONFIGURACIÓN
+// ============================================================================
+
+model Clinic {
+  id          String   @id @default(cuid())
+  name        String
+  legalName   String?
+  taxId       String?
+  address     String?
+  phone       String?
+  whatsapp    String?
+  email       String?
+  website     String?
+  logoKey     String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  settings       ClinicSetting[]
+  users          User[]
+  professionals  Professional[]
+  specialties    Specialty[]
+  offices        Office[]
+  patients       Patient[]
+  appointmentTypes  AppointmentType[]
+  appointments   Appointment[]
+  consultations  Consultation[]
+  symptoms       Symptom[]
+  diagnoses      Diagnosis[]
+  toothConditions ToothCondition[]
+  procedureCatalog ProcedureCatalog[]
+  documentCategories DocumentCategory[]
+  consentTemplates  ConsentTemplate[]
+  paymentMethods PaymentMethod[]
+  productCategories ProductCategory[]
+  suppliers      Supplier[]
+  inventoryItems InventoryItem[]
+  auditLogs      AuditLog[]
+  reminders      Reminder[]
+  patientDiagnoses PatientDiagnosis[]
+  odontogramEntries OdontogramEntry[]
+  treatmentPlans TreatmentPlan[]
+  clinicalEvolutions ClinicalEvolution[]
+  prescriptions Prescription[]
+  clinicalOrders ClinicalOrder[]
+  documents      Document[]
+  informedConsents InformedConsent[]
+  budgets        Budget[]
+  charges        Charge[]
+  payments       Payment[]
+  notes          Note[]
+  cashRegisters  CashRegister[]
+  inventoryMovements InventoryMovement[]
+
+  @@map("clinics")
+}
+
+model ClinicSetting {
+  id        String   @id @default(cuid())
+  clinicId  String
+  key       String
+  value     Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, key])
+  @@map("clinic_settings")
+}
+
+// ============================================================================
+// AUTENTICACIÓN, ROLES Y PERMISOS
+// ============================================================================
+
+model User {
+  id                String    @id @default(cuid())
+  clinicId          String
+  email             String
+  passwordHash      String
+  fullName          String
+  active            Boolean   @default(true)
+  mustChangePassword Boolean  @default(false)
+  lastLoginAt       DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  clinic           Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  roles            UserRole[]
+  sessions         Session[]
+  passwordResets   PasswordResetToken[]
+  professional     Professional?
+  auditLogs        AuditLog[]
+  createdPatients  Patient[]      @relation("PatientCreatedBy")
+  createdAppointments Appointment[] @relation("AppointmentCreatedBy")
+  createdEvolutions  ClinicalEvolution[] @relation("EvolutionCreatedBy")
+  receivedPayments Payment[]
+  notes            Note[]
+
+  @@unique([clinicId, email])
+  @@index([clinicId, active])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  module      String
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+
+  @@unique([module, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ============================================================================
+// PROFESIONALES, ESPECIALIDADES Y HORARIOS
+// ============================================================================
+
+model Specialty {
+  id          String   @id @default(cuid())
+  clinicId    String
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic        Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  professionals Professional[]
+  appointments  Appointment[]
+
+  @@unique([clinicId, name])
+  @@map("specialties")
+}
+
+model Professional {
+  id               String   @id @default(cuid())
+  clinicId         String
+  userId           String?  @unique
+  firstName        String
+  lastName         String
+  documentId       String?
+  phone            String?
+  email            String?
+  specialtyId      String?
+  registrationNumber String?
+  photoKey         String?
+  signatureKey     String?
+  color            String   @default("#0ea5e9") // color identificativo en agenda
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  clinic          Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  specialty       Specialty?           @relation(fields: [specialtyId], references: [id], onDelete: SetNull)
+  schedules       ProfessionalSchedule[]
+  exceptions      ScheduleException[]
+  appointments    Appointment[]
+  consultations   Consultation[]
+  treatmentPlans  TreatmentPlan[]
+  treatmentItems  TreatmentItem[]
+  evolutions      ClinicalEvolution[]
+  prescriptions   Prescription[]
+  clinicalOrders  ClinicalOrder[]
+  informedConsents InformedConsent[]
+  diagnoses       PatientDiagnosis[]
+  odontogramEntries OdontogramEntry[]
+  reminders       Reminder[]
+  preferredPatients Patient[] @relation("PatientPreferredProfessional")
+  documents       Document[]
+
+  @@index([clinicId, active])
+  @@map("professionals")
+}
+
+model ProfessionalSchedule {
+  id             String   @id @default(cuid())
+  professionalId String
+  dayOfWeek      Int // 0 = domingo ... 6 = sábado
+  startTime      String // "08:00"
+  endTime        String // "17:00"
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, dayOfWeek])
+  @@map("professional_schedules")
+}
+
+model ScheduleException {
+  id             String   @id @default(cuid())
+  professionalId String
+  date           DateTime @db.Date
+  type           ScheduleExceptionType
+  allDay         Boolean  @default(true)
+  startTime      String?
+  endTime        String?
+  reason         String?
+  createdAt      DateTime @default(now())
+
+  professional Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, date, type])
+  @@index([professionalId, date])
+  @@map("schedule_exceptions")
+}
+
+model Office {
+  id        String   @id @default(cuid())
+  clinicId  String
+  name      String
+  description String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([clinicId, name])
+  @@map("offices")
+}
+
+// ============================================================================
+// PACIENTES
+// ============================================================================
+
+model Patient {
+  id            String   @id @default(cuid())
+  clinicId      String
+  historyNumber String // número interno de historia clínica
+  firstName     String
+  lastName      String
+  documentType  String?
+  documentNumber String?
+  birthDate     DateTime? @db.Date
+  sex           String? // M | F
+  gender        String?
+  phone         String?
+  altPhone      String?
+  email         String?
+  address       String?
+  city          String?
+  occupation    String?
+  maritalStatus String?
+  emergencyContactName String?
+  emergencyContactPhone String?
+  insurer       String? // aseguradora
+  policyNumber  String?
+  referralSource String? // cómo conoció la clínica
+  preferredProfessionalId String?
+  generalObservations String?
+  active        Boolean  @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  createdById   String?
+
+  clinic      Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  createdBy   User?            @relation("PatientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  preferredProfessional Professional? @relation("PatientPreferredProfessional", fields: [preferredProfessionalId], references: [id], onDelete: SetNull)
+  guardians   PatientGuardian[]
+  medicalHistory   PatientMedicalHistory[]
+  allergies   PatientAllergy[]
+  medications PatientMedication[]
+  habits      PatientHabit[]
+  odontologicalHistory PatientOdontologicalHistory?
+  appointments Appointment[]
+  consultations Consultation[]
+  diagnoses   PatientDiagnosis[]
+  odontogramEntries OdontogramEntry[]
+  treatmentPlans TreatmentPlan[]
+  evolutions  ClinicalEvolution[]
+  prescriptions Prescription[]
+  clinicalOrders ClinicalOrder[]
+  documents   Document[]
+  informedConsents InformedConsent[]
+  budgets     Budget[]
+  charges     Charge[]
+  payments    Payment[]
+  reminders   Reminder[]
+  notes       Note[]
+
+  @@unique([clinicId, historyNumber])
+  @@index([clinicId, lastName, firstName])
+  @@index([clinicId, documentNumber])
+  @@map("patients")
+}
+
+model PatientGuardian {
+  id             String   @id @default(cuid())
+  patientId      String
+  fullName       String
+  relationship   String // padre, madre, tutor legal...
+  documentNumber String?
+  phone          String?
+  authorization  Boolean  @default(false)
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@map("patient_guardians")
+}
+
+// Antecedentes personales (enfermedades sistémicas, hipertensión, diabetes...)
+model MedicalCondition {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  category    String // SISTEMICA | CARDIOVASCULAR | RESPIRATORIA | RENAL | HEPATICA | COAGULACION | NEUROLOGICA | OTRA
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  patientHistory PatientMedicalHistory[]
+
+  @@map("medical_conditions")
+}
+
+model PatientMedicalHistory {
+  id          String   @id @default(cuid())
+  patientId   String
+  conditionId String
+  details     String?
+  sinceDate   DateTime? @db.Date
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  createdById String?
+
+  patient   Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  condition MedicalCondition @relation(fields: [conditionId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@map("patient_medical_history")
+}
+
+model PatientAllergy {
+  id          String   @id @default(cuid())
+  patientId   String
+  allergen    String // medicamento o sustancia
+  reaction    String?
+  severity    AllergySeverity @default(MODERATE)
+  observations String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  createdById String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("patient_allergies")
+}
+
+model PatientMedication {
+  id          String    @id @default(cuid())
+  patientId   String
+  name        String
+  dose        String?
+  frequency   String?
+  reason      String?
+  sinceDate   DateTime? @db.Date
+  observations String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  createdById String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("patient_medications")
+}
+
+model PatientHabit {
+  id          String   @id @default(cuid())
+  patientId   String
+  habitType   HabitType
+  value       String? // frecuencia, detalle
+  observations String?
+  createdAt   DateTime @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("patient_habits")
+}
+
+model PatientOdontologicalHistory {
+  id                 String   @id @default(cuid())
+  patientId          String   @unique
+  previousTreatments String?
+  extractions        String?
+  orthodontics       String?
+  implants           String?
+  endodontics        String?
+  prosthetics        String?
+  surgeries          String?
+  negativeExperiences String?
+  notes              String?
+  updatedAt          DateTime @updatedAt
+  updatedById        String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@map("patient_odontological_history")
+}
+
+// ============================================================================
+// CITAS Y AGENDA
+// ============================================================================
+
+model AppointmentType {
+  id              String   @id @default(cuid())
+  clinicId        String
+  name            String
+  durationMinutes Int      @default(30)
+  color           String?  @default("#0ea5e9")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([clinicId, name])
+  @@map("appointment_types")
+}
+
+model Appointment {
+  id             String    @id @default(cuid())
+  clinicId       String
+  patientId      String
+  professionalId String
+  appointmentTypeId String?
+  specialtyId    String?
+  officeId       String?
+  status         AppointmentStatus @default(SCHEDULED)
+  reason         String?
+  startAt        DateTime
+  endAt          DateTime
+  durationMinutes Int
+  origin         AppointmentOrigin @default(PHONE)
+  notes          String?
+  cancellationReason String?
+  rescheduledFromId String? @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  createdById    String?
+
+  clinic        Clinic          @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  professional  Professional    @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  appointmentType AppointmentType? @relation(fields: [appointmentTypeId], references: [id], onDelete: SetNull)
+  specialty     Specialty?      @relation(fields: [specialtyId], references: [id], onDelete: SetNull)
+  office        Office?         @relation(fields: [officeId], references: [id], onDelete: SetNull)
+  createdBy     User?           @relation("AppointmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rescheduledFrom Appointment? @relation("AppointmentReschedule", fields: [rescheduledFromId], references: [id], onDelete: SetNull)
+  statusHistory  AppointmentStatusHistory[]
+  consultations  Consultation[]
+  reminders      Reminder[]
+  rescheduledAppointments Appointment[] @relation("AppointmentReschedule")
+
+  @@index([clinicId, startAt])
+  @@index([professionalId, startAt])
+  @@index([patientId, startAt])
+  @@map("appointments")
+}
+
+model AppointmentStatusHistory {
+  id             String   @id @default(cuid())
+  appointmentId  String
+  fromStatus     AppointmentStatus?
+  toStatus       AppointmentStatus
+  changedById    String?
+  reason         String?
+  metadata       Json? // detalles de reprogramación u otros cambios
+  createdAt      DateTime @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId])
+  @@map("appointment_status_history")
+}
+
+// ============================================================================
+// HISTORIA CLÍNICA — CONSULTAS, SÍNTOMAS, DIAGNÓSTICOS
+// ============================================================================
+
+model Symptom {
+  id          String   @id @default(cuid())
+  clinicId    String
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  clinic    Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  consultations ConsultationSymptom[]
+
+  @@unique([clinicId, name])
+  @@map("symptoms")
+}
+
+model Consultation {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  appointmentId  String?
+  professionalId String
+  reason         String? // motivo de consulta
+  date           DateTime
+  createdAt      DateTime @default(now())
+  createdById    String?
+
+  clinic       Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment  Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  professional Professional        @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  symptoms     ConsultationSymptom[]
+  painAssessment PainAssessment?
+  vitalSigns   VitalSigns?
+  diagnoses    PatientDiagnosis[]
+  odontogramEntries OdontogramEntry[]
+  evolutions   ClinicalEvolution[]
+
+  @@index([patientId, date])
+  @@map("consultations")
+}
+
+model ConsultationSymptom {
+  id             String   @id @default(cuid())
+  consultationId String
+  symptomId      String?
+  customName     String? // síntoma personalizado no existente en catálogo
+  intensity      String? // leve | moderado | intenso
+  duration       String?
+  location       String?
+  observations   String?
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  symptom      Symptom?    @relation(fields: [symptomId], references: [id], onDelete: SetNull)
+
+  @@map("consultation_symptoms")
+}
+
+model PainAssessment {
+  id             String   @id @default(cuid())
+  consultationId String   @unique
+  scale          Int // 0-10
+  zone           String?
+  type           String?
+  duration       String?
+  triggers       String?
+  observations   String?
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@map("pain_assessments")
+}
+
+model VitalSigns {
+  id                     String   @id @default(cuid())
+  consultationId         String   @unique
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  heartRate              Int?
+  temperature            Decimal? @db.Decimal(4,1)
+  weight                 Decimal? @db.Decimal(5,2)
+  observations           String?
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+
+  @@map("vital_signs")
+}
+
+model Diagnosis {
+  id          String   @id @default(cuid())
+  clinicId    String
+  code        String? // preparado para códigos estandarizados (p. ej. ICD-10)
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  clinic    Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patientDiagnoses PatientDiagnosis[]
+
+  @@unique([clinicId, name])
+  @@map("diagnoses")
+}
+
+model PatientDiagnosis {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  consultationId String?
+  professionalId String
+  diagnosisId    String?
+  customName     String?
+  toothNumber    Int?
+  description    String?
+  severity       String? // leve | moderado | severo
+  observations   String?
+  date           DateTime
+  createdAt      DateTime @default(now())
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultation Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  professional Professional  @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  diagnosis    Diagnosis?    @relation(fields: [diagnosisId], references: [id], onDelete: SetNull)
+  treatmentPlans TreatmentPlan[]
+
+  @@index([patientId, date])
+  @@map("patient_diagnoses")
+}
+
+// ============================================================================
+// ODONTOGRAMA (historial por pieza, nunca se sobrescribe)
+// ============================================================================
+
+model ToothCondition {
+  id          String   @id @default(cuid())
+  clinicId    String
+  code        String
+  name        String
+  color       String   @default("#94a3b8")
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  clinic  Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  entries OdontogramEntry[]
+
+  @@unique([clinicId, code])
+  @@map("tooth_conditions")
+}
+
+model OdontogramEntry {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  toothNumber    Int // FDI: 11-48 permanente, 51-85 temporal
+  dentition      Dentition @default(PERMANENT)
+  surface        ToothSurface?
+  conditionId    String
+  entryType      OdontogramEntryType @default(STATUS)
+  notes          String?
+  performedAt    DateTime @default(now())
+  professionalId String?
+  consultationId String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  condition     ToothCondition @relation(fields: [conditionId], references: [id], onDelete: Restrict)
+  professional  Professional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+  consultation  Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, toothNumber, performedAt])
+  @@map("odontogram_entries")
+}
+
+// ============================================================================
+// TRATAMIENTOS Y PROCEDIMIENTOS
+// ============================================================================
+
+model ProcedureCatalog {
+  id                    String   @id @default(cuid())
+  clinicId              String
+  code                  String
+  name                  String
+  category              String?
+  price                 Decimal  @default(0) @db.Decimal(10,2)
+  estimatedDurationMinutes Int?
+  description           String?
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  clinic        Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  treatmentItems TreatmentItem[]
+
+  @@unique([clinicId, code])
+  @@map("procedure_catalog")
+}
+
+model TreatmentPlan {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  name           String
+  date           DateTime @default(now())
+  professionalId String
+  diagnosisId    String?
+  observations   String?
+  status         TreatmentPlanStatus @default(PROPOSED)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  createdById    String?
+
+  clinic       Clinic          @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  professional Professional    @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  diagnosis    PatientDiagnosis? @relation(fields: [diagnosisId], references: [id], onDelete: SetNull)
+  items        TreatmentItem[]
+  charges      Charge[]
+
+  @@index([patientId])
+  @@map("treatment_plans")
+}
+
+model TreatmentItem {
+  id                 String   @id @default(cuid())
+  clinicId           String
+  planId             String
+  procedureCatalogId String?
+  customName         String?
+  toothNumber        Int?
+  surface            ToothSurface?
+  quantity           Int      @default(1)
+  unitPrice          Decimal  @default(0) @db.Decimal(10,2)
+  discount           Decimal  @default(0) @db.Decimal(10,2)
+  subtotal           Decimal  @default(0) @db.Decimal(10,2)
+  professionalId     String?
+  estimatedDurationMinutes Int?
+  status             TreatmentItemStatus @default(RECOMMENDED)
+  notes              String?
+  sortOrder          Int      @default(0)
+  completedAt        DateTime?
+  completedById      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  plan         TreatmentPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  procedure    ProcedureCatalog? @relation(fields: [procedureCatalogId], references: [id], onDelete: SetNull)
+  professional Professional?     @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+  charges      Charge[]
+
+  @@index([planId])
+  @@map("treatment_items")
+}
+
+// ============================================================================
+// EVOLUCIÓN CLÍNICA
+// ============================================================================
+
+model ClinicalEvolution {
+  id              String    @id @default(cuid())
+  clinicId        String
+  patientId       String
+  consultationId  String?
+  professionalId  String
+  date            DateTime
+  reason          String?
+  currentSymptoms String?
+  examinationPerformed String?
+  diagnosisText   String?
+  proceduresPerformed String?
+  anesthesiaUsed  String?
+  materialsUsed   String?
+  indications     String?
+  observations    String?
+  nextRecommendation String?
+  suggestedNextAppointmentDate DateTime? @db.Date
+  status          EvolutionStatus @default(OPEN)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  createdById     String?
+  editedAt        DateTime?
+  editReason      String?
+
+  clinic       Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient              @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultation Consultation?        @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  professional Professional         @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  createdBy    User?                @relation("EvolutionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  edits        ClinicalEvolutionEdit[]
+
+  @@index([patientId, date])
+  @@map("clinical_evolutions")
+}
+
+// Registro de modificaciones a evoluciones cerradas (documento histórico)
+model ClinicalEvolutionEdit {
+  id          String   @id @default(cuid())
+  evolutionId String
+  editedById  String?
+  editedAt    DateTime @default(now())
+  reason      String?
+  changes     Json? // descripción de qué cambió
+
+  evolution ClinicalEvolution @relation(fields: [evolutionId], references: [id], onDelete: Cascade)
+
+  @@index([evolutionId])
+  @@map("clinical_evolution_edits")
+}
+
+// ============================================================================
+// RECETAS Y ÓRDENES
+// ============================================================================
+
+model Prescription {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  professionalId String
+  date           DateTime @default(now())
+  recommendations String?
+  warnings       String?
+  createdAt      DateTime @default(now())
+
+  clinic       Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  professional Professional       @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  items        PrescriptionItem[]
+
+  @@index([patientId])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String   @id @default(cuid())
+  prescriptionId String
+  medicationName String
+  presentation   String?
+  concentration  String?
+  dose           String?
+  frequency      String?
+  duration       String?
+  route          String?
+  instructions   String?
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@map("prescription_items")
+}
+
+model ClinicalOrder {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  professionalId String
+  date           DateTime @default(now())
+  type           ClinicalOrderType
+  title          String
+  content        String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  professional Professional  @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@map("clinical_orders")
+}
+
+// ============================================================================
+// DOCUMENTOS, IMÁGENES Y CONSENTIMIENTOS
+// ============================================================================
+
+model DocumentCategory {
+  id        String   @id @default(cuid())
+  clinicId  String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic    Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@unique([clinicId, name])
+  @@map("document_categories")
+}
+
+model Document {
+  id           String   @id @default(cuid())
+  clinicId     String
+  patientId    String
+  categoryId   String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String // ruta privada en almacenamiento (nunca servida públicamente)
+  kind         DocumentKind @default(DOCUMENT)
+  description  String?
+  professionalId String?
+  relatedProcedure String?
+  takenAt      DateTime?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  clinic       Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category     DocumentCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  professional Professional?      @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+
+  @@index([patientId])
+  @@map("documents")
+}
+
+model ConsentTemplate {
+  id        String   @id @default(cuid())
+  clinicId  String
+  title     String
+  content   String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic    Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  consents  InformedConsent[]
+
+  @@map("consent_templates")
+}
+
+model InformedConsent {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  templateId     String?
+  procedureName  String
+  professionalId String
+  status         ConsentStatus @default(PENDING)
+  date           DateTime @default(now())
+  signedAt       DateTime?
+  observations   String?
+  signatureStorageKey String? // preparado para firma electrónica/digital futura
+  createdAt      DateTime @default(now())
+  createdById    String?
+
+  clinic       Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  template     ConsentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  professional Professional     @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@map("informed_consents")
+}
+
+// ============================================================================
+// NOTAS (clínicas, administrativas, internas)
+// ============================================================================
+
+model Note {
+  id          String   @id @default(cuid())
+  clinicId    String
+  patientId   String?
+  appointmentId String?
+  kind        NoteKind @default(ADMINISTRATIVE)
+  title       String?
+  content     String
+  authorId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic      Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient     Patient?    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  author      User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([patientId])
+  @@map("notes")
+}
+
+// ============================================================================
+// FINANZAS — PRESUPUESTOS, CARGOS, PAGOS, CAJA
+// ============================================================================
+
+model Budget {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String
+  number         Int // correlativo por clínica
+  date           DateTime @default(now())
+  validUntil     DateTime?
+  subtotal       Decimal  @default(0) @db.Decimal(10,2)
+  discount       Decimal  @default(0) @db.Decimal(10,2)
+  tax            Decimal  @default(0) @db.Decimal(10,2)
+  total          Decimal  @default(0) @db.Decimal(10,2)
+  status         BudgetStatus @default(DRAFT)
+  conditions     String?
+  observations   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  createdById    String?
+
+  clinic  Clinic       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  items   BudgetItem[]
+
+  @@unique([clinicId, number])
+  @@index([patientId])
+  @@map("budgets")
+}
+
+model BudgetItem {
+  id            String   @id @default(cuid())
+  budgetId      String
+  procedureName String
+  toothNumber   Int?
+  quantity      Int      @default(1)
+  unitPrice     Decimal  @default(0) @db.Decimal(10,2)
+  discount      Decimal  @default(0) @db.Decimal(10,2)
+  subtotal      Decimal  @default(0) @db.Decimal(10,2)
+
+  budget Budget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@map("budget_items")
+}
+
+model Charge {
+  id              String    @id @default(cuid())
+  clinicId        String
+  patientId       String
+  treatmentPlanId String?
+  treatmentItemId String?
+  description     String
+  amount          Decimal   @default(0) @db.Decimal(10,2) // valor bruto
+  discount        Decimal   @default(0) @db.Decimal(10,2)
+  total           Decimal   @default(0) @db.Decimal(10,2)
+  paid            Decimal   @default(0) @db.Decimal(10,2)
+  balance         Decimal   @default(0) @db.Decimal(10,2)
+  status          ChargeStatus @default(PENDING)
+  dueDate         DateTime? @db.Date
+  voidedAt        DateTime?
+  voidedById      String?
+  voidReason      String?
+  createdAt       DateTime  @default(now())
+  createdById     String?
+
+  clinic        Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient       Patient             @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  treatmentPlan TreatmentPlan?      @relation(fields: [treatmentPlanId], references: [id], onDelete: SetNull)
+  treatmentItem TreatmentItem?      @relation(fields: [treatmentItemId], references: [id], onDelete: SetNull)
+  allocations   PaymentAllocation[]
+
+  @@index([patientId])
+  @@index([clinicId, status])
+  @@map("charges")
+}
+
+model PaymentMethod {
+  id        String   @id @default(cuid())
+  clinicId  String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic   Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@unique([clinicId, name])
+  @@map("payment_methods")
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  clinicId     String
+  patientId    String
+  date         DateTime @default(now())
+  amount       Decimal  @default(0) @db.Decimal(10,2)
+  methodId     String
+  reference    String?
+  observations String?
+  receiptNumber Int // comprobante correlativo por clínica
+  receivedById String?
+  createdAt    DateTime @default(now())
+
+  clinic   Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  method   PaymentMethod @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  receivedBy User?   @relation(fields: [receivedById], references: [id], onDelete: SetNull)
+  allocations PaymentAllocation[]
+
+  @@unique([clinicId, receiptNumber])
+  @@index([patientId])
+  @@index([clinicId, date])
+  @@map("payments")
+}
+
+// Aplicación de un pago a uno o varios cargos (permite pagos parciales)
+model PaymentAllocation {
+  id        String   @id @default(cuid())
+  paymentId String
+  chargeId  String
+  amount    Decimal  @default(0) @db.Decimal(10,2)
+  createdAt DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  charge  Charge  @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, chargeId])
+  @@index([chargeId])
+  @@map("payment_allocations")
+}
+
+model CashRegister {
+  id             String    @id @default(cuid())
+  clinicId       String
+  date           DateTime  @db.Date
+  openedAt       DateTime  @default(now())
+  closedAt       DateTime?
+  openingAmount  Decimal   @default(0) @db.Decimal(10,2)
+  expectedAmount Decimal?  @db.Decimal(10,2)
+  closingAmount  Decimal?  @db.Decimal(10,2)
+  status         CashRegisterStatus @default(OPEN)
+  openedById     String?
+  closedById     String?
+  notes          String?
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, date])
+  @@map("cash_registers")
+}
+
+// ============================================================================
+// INVENTARIO
+// ============================================================================
+
+model ProductCategory {
+  id        String   @id @default(cuid())
+  clinicId  String
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  clinic   Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  products InventoryItem[]
+
+  @@unique([clinicId, name])
+  @@map("product_categories")
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  clinicId    String
+  companyName String
+  contactName String?
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clinic      Clinic          @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  inventoryItems InventoryItem[]
+
+  @@map("suppliers")
+}
+
+model InventoryItem {
+  id            String    @id @default(cuid())
+  clinicId      String
+  code          String
+  name          String
+  categoryId    String?
+  brand         String?
+  description   String?
+  unit          String    @default("unidad")
+  stock         Decimal   @default(0) @db.Decimal(10,2)
+  minStock      Decimal   @default(0) @db.Decimal(10,2)
+  cost          Decimal   @default(0) @db.Decimal(10,2)
+  supplierId    String?
+  lot           String?
+  expiryDate    DateTime? @db.Date
+  location      String?
+  active        Boolean   @default(true)
+  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+
+  clinic    Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  category  ProductCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  supplier  Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements InventoryMovement[]
+
+  @@unique([clinicId, code])
+  @@map("inventory_items")
+}
+
+model InventoryMovement {
+  id            String   @id @default(cuid())
+  clinicId      String
+  itemId        String
+  type          InventoryMovementType
+  quantity      Decimal  @db.Decimal(10,2) // positiva (entrada) o negativa (salida)
+  unitCost      Decimal? @db.Decimal(10,2)
+  balanceAfter  Decimal  @db.Decimal(10,2)
+  reason        String?
+  patientId     String?
+  userId        String?
+  createdAt     DateTime @default(now())
+
+  clinic  Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  item    InventoryItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, createdAt])
+  @@map("inventory_movements")
+}
+
+// ============================================================================
+// RECORDATORIOS
+// ============================================================================
+
+model Reminder {
+  id             String   @id @default(cuid())
+  clinicId       String
+  patientId      String?
+  appointmentId  String?
+  professionalId String?
+  type           ReminderType @default(APPOINTMENT)
+  channel        ReminderChannel @default(INTERNAL)
+  title          String
+  message        String?
+  dueDate        DateTime?
+  status         ReminderStatus @default(PENDING)
+  sentAt         DateTime?
+  createdAt      DateTime @default(now())
+  createdById    String?
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient      Patient?      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  professional Professional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, status])
+  @@index([clinicId, dueDate])
+  @@map("reminders")
+}
+
+// ============================================================================
+// AUDITORÍA
+// ============================================================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  clinicId  String
+  userId    String?
+  action    String // p. ej. "patient.create", "appointment.cancel"
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([clinicId, createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum ScheduleExceptionType {
+  VACATION
+  ABSENCE
+  PERMIT
+  SPECIAL_HOURS
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  PENDING_CONFIRMATION
+  CONFIRMED
+  PATIENT_ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED_BY_PATIENT
+  CANCELLED_BY_CLINIC
+  RESCHEDULED
+  NO_SHOW
+}
+
+enum AppointmentOrigin {
+  PHONE
+  WALK_IN
+  ONLINE
+  WHATSAPP
+  OTHER
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum HabitType {
+  TOBACCO
+  ALCOHOL
+  BRUXISM
+  ORAL_HYGIENE
+  OTHER
+}
+
+enum Dentition {
+  PERMANENT
+  TEMPORARY
+}
+
+enum ToothSurface {
+  VESTIBULAR
+  LINGUAL
+  MESIAL
+  DISTAL
+  OCCLUSAL
+  FULL
+}
+
+enum OdontogramEntryType {
+  STATUS // estado observado al examinar
+  RECOMMENDED // procedimiento recomendado
+  PERFORMED // procedimiento realizado
+}
+
+enum BudgetStatus {
+  DRAFT
+  DELIVERED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CONVERTED_TO_TREATMENT
+}
+
+enum TreatmentPlanStatus {
+  DRAFT
+  PROPOSED
+  ACCEPTED
+  STARTED
+  PARTIALLY_COMPLETED
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum TreatmentItemStatus {
+  RECOMMENDED
+  BUDGETED
+  APPROVED
+  SCHEDULED
+  STARTED
+  COMPLETED
+  CANCELLED
+}
+
+enum EvolutionStatus {
+  OPEN
+  CLOSED
+}
+
+enum ClinicalOrderType {
+  XRAY
+  SPECIALIST_REFERRAL
+  POSTOP_INSTRUCTIONS
+  EXAM_REQUEST
+  ATTENTION_CERTIFICATE
+  OTHER
+}
+
+enum DocumentKind {
+  IMAGE
+  RADIOGRAPH
+  PDF
+  DOCUMENT
+  OTHER
+}
+
+enum ConsentStatus {
+  PENDING
+  SIGNED
+  REJECTED
+  REVOKED
+}
+
+enum NoteKind {
+  CLINICAL
+  ADMINISTRATIVE
+  INTERNAL
+}
+
+enum ChargeStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  VOIDED
+}
+
+enum CashRegisterStatus {
+  OPEN
+  CLOSED
+}
+
+enum InventoryMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  CLINICAL_USE
+  EXPIRATION
+  LOSS
+}
+
+enum ReminderType {
+  APPOINTMENT
+  RECALL // "control en X meses"
+  PAYMENT
+  OTHER
+}
+
+enum ReminderChannel {
+  INTERNAL
+  WHATSAPP
+  EMAIL
+  SMS
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  DONE
+  CANCELLED
+}

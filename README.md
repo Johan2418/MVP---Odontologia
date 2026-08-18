@@ -1,36 +1,106 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Dental Clinic Management System
 
-## Getting Started
+Sistema integral de gestión para clínica odontológica: pacientes, agenda, historia clínica,
+odontograma, tratamientos, recetas, documentos, presupuestos, cobros, pagos, inventario,
+reportes, auditoría y configuración.
 
-First, run the development server:
+> Estado: **Fase 1 completada** (fundamentos: arquitectura, base de datos, autenticación,
+> roles y permisos, layout, configuración inicial, dashboard). Las fases siguientes se
+> desarrollan por módulos — ver [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+
+## Requisitos
+
+- Node.js ≥ 20.19 (recomendado 22.x)
+- PostgreSQL 15+ (o Docker)
+- npm (o pnpm/yarn/bun)
+
+## Instalación
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# 1. Clonar / copiar el proyecto e instalar dependencias
+npm install
+
+# 2. Configurar variables de entorno
+cp .env.example .env
+#   Editar .env con los valores reales (especialmente DATABASE_URL y AUTH_SECRET)
+
+# 3. Levantar la base de datos (con Docker)
+docker compose up -d db
+
+# 4. Aplicar migraciones y generar el cliente Prisma
+npx prisma migrate deploy
+
+# 5. (Opcional) Cargar datos de demostración
+npx prisma db seed
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Ejecución
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run dev          # desarrollo en http://localhost:3000
+npm run build        # build de producción
+npm start            # servidor de producción
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Usuarios de demostración (seed)
 
-## Learn More
+Contraseña para todos: `Clinica123!`
 
-To learn more about Next.js, take a look at the following resources:
+| Usuario                  | Rol                 |
+| ------------------------ | ------------------- |
+| admin@clinica.test       | Administrador       |
+| recepcion@clinica.test   | Recepcionista       |
+| odonto1@clinica.test     | Odontólogo          |
+| odonto2@clinica.test     | Odontólogo          |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Comandos útiles
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run lint           # ESLint
+npm run typecheck      # TypeScript strict
+npm test               # Tests unitarios (Vitest)
+npm run db:migrate     # Crear/aplicar migraciones en desarrollo
+npm run db:seed        # Datos de demostración
+```
 
-## Deploy on Vercel
+## Estructura
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+prisma/
+  schema.prisma        # Modelo de datos completo
+  migrations/          # Migraciones SQL versionadas
+  seed.ts              # Datos de demostración
+src/
+  app/                 # Rutas y páginas (App Router)
+    (auth)/            # Login, recuperación de contraseña
+    (dashboard)/       # Módulos autenticados (layout con sidebar)
+    api/               # Route handlers
+  components/
+    ui/                # Primitivas (button, card, table, badge, toast...)
+    layout/            # Sidebar, topbar, page-header
+    auth/ admin/       # Formularios específicos
+  lib/                 # auth, permisos, auditoría, utils, dinero, agenda
+  server/
+    actions/           # Server actions (validación + autorización)
+    services/          # Lógica de negocio (backend enforcement)
+    validations/       # Schemas zod compartidos
+  generated/prisma/    # Cliente Prisma generado (no versionado)
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Base de datos](docs/DATABASE.md)
+- [Roles y permisos](docs/ROLES_AND_PERMISSIONS.md)
+- [Flujo clínico](docs/CLINICAL_WORKFLOW.md)
+- [Despliegue y backups](docs/DEPLOYMENT.md)
+- [Plan de implementación por fases](docs/IMPLEMENTATION_PLAN.md)
+
+## Seguridad
+
+- Contraseñas con bcrypt (12 rondas)
+- Sesiones persistentes en BD con token firmado (JWT HS256) en cookie HttpOnly
+- Validación de permisos **en el backend** (server actions y servicios), nunca solo en UI
+- Auditoría de acciones importantes (no editable desde la interfaz)
+- Archivos clínicos planificados para almacenamiento privado (no público)
+- Separación entre datos clínicos, administrativos y financieros

@@ -1,0 +1,23 @@
+# Base de datos PostgreSQL para desarrollo local.
+# Uso: docker compose up -d db
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: dental-clinic-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dental
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dental_dev}
+      POSTGRES_DB: dental_clinic
+    ports:
+      - "5434:5432"
+    volumes:
+      - dental-clinic-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dental -d dental_clinic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dental-clinic-pgdata:
