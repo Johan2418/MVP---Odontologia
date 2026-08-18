@@ -73,7 +73,10 @@ export async function logout(meta: { ip?: string; userAgent?: string }): Promise
       const { jwtVerify } = await import("jose");
       const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.AUTH_SECRET));
       if (typeof payload.sid === "string") {
-        const session = await prisma.session.findUnique({ where: { id: payload.sid }, include: { user: true } });
+        const session = await prisma.session.findUnique({
+          where: { tokenHash: hashToken(payload.sid) },
+          include: { user: true },
+        });
         if (session && !session.revokedAt) {
           await prisma.session.update({
             where: { id: session.id },

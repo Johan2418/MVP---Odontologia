@@ -73,7 +73,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (!sid) return null;
 
   const session = await prisma.session.findUnique({
-    where: { id: sid },
+    where: { tokenHash: hashToken(sid) },
     include: {
       user: {
         include: {
