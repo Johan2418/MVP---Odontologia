@@ -98,14 +98,14 @@ soft-delete donde corresponde e historial inmutables (odontograma, evoluciones, 
 | Configuración| ✅ Fase 1     | Datos de clínica, horarios, 9 catálogos administrables   |
 | Usuarios     | ✅ Fase 1     | Creación de cuentas, roles, alta/baja                    |
 | Auditoría    | ✅ Fase 1     | Bitácora de acciones importantes                         |
-| Pacientes    | ⏳ Fase 2     | CRUD, perfil con pestañas, antecedentes, alergias        |
-| Agenda       | ⏳ Fase 3     | Calendario día/semana/mes, estados, reprogramaciones     |
-| Historia clínica | ⏳ Fase 4 | Consultas, síntomas, diagnósticos, odontograma, evolución |
-| Tratamientos | ⏳ Fase 5     | Planes, procedimientos, catálogo                         |
-| Documentación | ⏳ Fase 6    | Recetas, órdenes, archivos, consentimientos              |
-| Finanzas     | ⏳ Fase 7     | Presupuestos, cargos, pagos, saldos, comprobantes, caja  |
-| Inventario   | ⏳ Fase 8     | Productos, movimientos/kardex, proveedores, alertas      |
-| Reportes     | ⏳ Fase 9     | Estadísticas, exportaciones                              |
+| Pacientes    | ✅ Fase 2     | CRUD, perfil con pestañas, antecedentes, alergias        |
+| Agenda       | ✅ Fase 3     | Calendario día/semana/mes, estados, reprogramaciones     |
+| Historia clínica | ✅ Fase 4 | Consultas, síntomas, diagnósticos, odontograma, evolución |
+| Tratamientos | ✅ Fase 5     | Planes, procedimientos, catálogo                         |
+| Documentación | ✅ Fase 6    | Recetas, órdenes, archivos, consentimientos              |
+| Finanzas     | ✅ Fase 7     | Presupuestos, cargos, pagos, saldos, comprobantes, caja  |
+| Inventario   | ✅ Fase 8     | Productos, movimientos/kardex, proveedores, alertas      |
+| Reportes     | ✅ Fase 9     | Estadísticas, exportaciones                              |
 | Calidad      | ⏳ Fase 10    | Pruebas E2E, hardening, despliegue                       |
 
 ## 7. Seguridad
@@ -120,6 +120,9 @@ soft-delete donde corresponde e historial inmutables (odontograma, evoluciones, 
 - Sanitización de entradas vía zod; mensajes de error sin stack traces.
 - Auditoría inmutable de acciones importantes.
 - Archivos clínicos: `storageKey` privado, sin URLs públicas (Fase 6).
+- Rate limiting de login por IP y por correo (protección contra fuerza bruta).
+- Security headers globales (HSTS, X-Frame-Options, X-Content-Type-Options,
+  Referrer-Policy, Permissions-Policy) y `poweredByHeader` deshabilitado.
 - Preparado para cumplimiento normativo local (separación de permisos, trazabilidad,
   mínimo privilegio).
 

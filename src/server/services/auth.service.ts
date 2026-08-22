@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { AppError } from "@/lib/errors";
+import { checkLoginRateLimit, recordLoginFailure } from "@/lib/rate-limit";
 import { appUrl, sendEmail } from "@/lib/notifications";
 import type { ChangePasswordInput, LoginInput, RequestResetInput, ResetPasswordInput } from "@/server/validations/auth.schema";
 
@@ -25,6 +26,8 @@ export async function login(
   input: LoginInput,
   meta: { ip?: string; userAgent?: string },
 ): Promise<LoginResult> {
+  checkLoginRateLimit(input.email, meta.ip);
+
   const user = await prisma.user.findFirst({
     where: { email: input.email.toLowerCase().trim() },
     include: { roles: true },
@@ -32,11 +35,13 @@ export async function login(
 
   // Mensaje genérico: no revelar si el correo existe.
   if (!user || !user.active || user.deletedAt) {
+    recordLoginFailure(input.email, meta.ip);
     throw new AppError("Credenciales incorrectas", { code: "INVALID_CREDENTIALS", status: 401 });
   }
 
   const valid = await verifyPassword(input.password, user.passwordHash);
   if (!valid) {
+    recordLoginFailure(input.email, meta.ip);
     throw new AppError("Credenciales incorrectas", { code: "INVALID_CREDENTIALS", status: 401 });
   }
 

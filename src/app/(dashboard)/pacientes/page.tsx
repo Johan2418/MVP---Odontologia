@@ -1,19 +1,32 @@
-import { requirePermission } from "@/lib/auth";
-import { ModulePlaceholder } from "@/components/layout/module-placeholder";
+import { Suspense } from "react";
+import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { PatientsList } from "@/components/patients/patients-list";
 
-export default async function PacientesPage() {
-  await requirePermission("patients");
+export const metadata = {
+  title: "Pacientes — Clínica Dental",
+};
+
+interface Props {
+  searchParams: Promise<{ q?: string; page?: string }>;
+}
+
+export default function PatientsPage({ searchParams }: Props) {
   return (
-    <ModulePlaceholder
-      title="Pacientes"
-      description="Registro y gestión completa de pacientes."
-      planned={[
-        "Listado con búsqueda, filtros, ordenamiento y paginación",
-        "Registro con datos personales, contacto y representante",
-        "Perfil con pestañas: resumen, historia clínica, odontograma, citas, tratamientos",
-        "Antecedentes, alergias, medicamentos y hábitos",
-        "Alertas médicas y saldo pendiente en la cabecera",
-      ]}
-    />
+    <div>
+      <PageHeader
+        title="Pacientes"
+        description="Gestión de pacientes de la clínica"
+        actions={
+          <Link href="/pacientes/nuevo">
+            <Button>Nuevo Paciente</Button>
+          </Link>
+        }
+      />
+      <Suspense fallback={<div className="p-6">Cargando...</div>}>
+        <PatientsList searchParams={searchParams} />
+      </Suspense>
+    </div>
   );
 }

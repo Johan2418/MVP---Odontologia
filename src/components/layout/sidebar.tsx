@@ -7,6 +7,7 @@ import {
   Settings,
   ShieldCheck,
   Stethoscope,
+  FileText,
   Users,
   Wallet,
 } from "lucide-react";
@@ -27,6 +28,7 @@ const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, module: "dashboard", section: "main" },
   { href: "/agenda", label: "Agenda", icon: CalendarDays, module: "appointments", section: "main" },
   { href: "/pacientes", label: "Pacientes", icon: Users, module: "patients", section: "main" },
+  { href: "/historial-clinico", label: "Historial Clínico", icon: FileText, module: "clinical", section: "main" },
   { href: "/tratamientos", label: "Tratamientos", icon: Stethoscope, module: "treatments", section: "main" },
   { href: "/caja", label: "Caja", icon: Wallet, module: "cashier", section: "main" },
   { href: "/inventario", label: "Inventario", icon: Package, module: "inventory", section: "main" },

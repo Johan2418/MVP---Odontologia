@@ -52,11 +52,25 @@ Estrategia recomendada (PostgreSQL nativo):
 - **Diario completo** (retención 14 días) + **WAL** para point-in-time (si el hosting
   lo permite), o backups completos cada 6 h con retención de 7 días.
 
-```bash
-# Backup (comprimido, consistente)
-pg_dump "postgresql://usuario:pass@host:5432/dental_clinic" -Fc -f backup_$(date +%F).dump
+Scripts incluidos en el repositorio (`scripts/`):
 
-# Restaurar
+```bash
+# Backup (comprimido, consistente) — requiere pg_dump en el PATH
+DATABASE_URL="postgresql://usuario:pass@host:5432/dental_clinic" ./scripts/backup.sh
+
+# Variables opcionales
+BACKUP_DIR="/ruta/de/backups"       # por defecto ./backups
+RETENTION_DAYS=14                   # retención de backups diarios
+
+# Restaurar un backup
+DATABASE_URL="postgresql://usuario:pass@host:5432/dental_clinic" \
+  ./scripts/restore.sh backups/backup_2026-08-21_030000.dump
+```
+
+Equivalente manual con `pg_dump`:
+
+```bash
+pg_dump "postgresql://usuario:pass@host:5432/dental_clinic" -Fc -f backup_$(date +%F).dump
 pg_restore --clean --if-exists -d dental_clinic backup_$(date +%F).dump
 ```
 
@@ -81,9 +95,15 @@ guarda solo los `storageKey` (metadatos).
    `storageKey` guardados.
 4. **Reanudar servicio**: `npm start`; probar login, dashboard y un pago de prueba.
 
-## Automatización (sugerida)
+## Automatización
 
 - Cron diario para `pg_dump` + copia a almacenamiento externo (S3/otro host).
+  Ejemplo de crontab (02:00, diario):
+
+  ```cron
+  0 2 * * * DATABASE_URL="postgresql://usuario:pass@host:5432/dental_clinic" BACKUP_DIR="/var/backups/dental" /app/scripts/backup.sh >> /var/log/dental-backup.log 2>&1
+  ```
+
 - Alertas si el backup no se genera o el servicio cae (uptime check).
 - Retención: 14 días diarios + 6 mensuales (ajustar según política de la clínica).
 
